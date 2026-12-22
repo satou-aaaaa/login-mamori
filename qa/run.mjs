@@ -81,6 +81,12 @@ const TB = {
   }
   check("今日の5問（やさしい2・ふつう2・むずかしい1、種類は重ねない）と上級（むずかしい3・今日のむずかしいと別）を3年分作れる", bad.length === 0, bad.slice(0, 5).join(","));
   check("2か月のうちに20種類が全部出る・前の日と同じ組の日が少ない", cover.size === 20 && sameAsPrev < 20, `${cover.size}種類・前の日と同じ ${sameAsPrev}日`);
+  { // 2026-12-24 からの上級は前の日の上級と同じ種類を出さない。12/23 までの日の上級は変えない（2026-12-22 磨く回：前は37%が前の日と同じ種類）
+    const kinds = (d) => G.hardTags(d).map((t) => t.split("|")[0]), same = [];
+    for (let i = 1; i < 365 * 3; i++) { const d = new Date(Date.parse("2026-12-24") + i * 864e5).toISOString().slice(0, 10), y = new Date(Date.parse(d) - 864e5).toISOString().slice(0, 10); if (kinds(d).some((k) => kinds(y).includes(k))) same.push(d); }
+    const old = kinds("2026-12-09").join() + ";" + kinds("2026-11-17").join() + ";" + kinds("2026-12-22").join();
+    check("上級は2026-12-24から前の日の上級と同じ種類を出さない・12/23までの日の上級は元のまま", same.length === 0 && old === "hoshiki,rireki,support;nottori,router,hoshiki;riseki,browser,rireki", `${same.length}日・${old}`);
+  }
   // 過去の日の問題が変わらない（data.js を直したときの見張り。値は 2026-11-17 に作ったもの）
   const P0 = G.make(G.dailyTags("2026-11-17")[0]);
   check("第1回（2026-11-17）の1問目が作ったときのまま（並べ替え・削除で過去の日の問題を変えない）", `${P0.kind}:${P0.v}` === PIN, `${P0.kind}:${P0.v}`);

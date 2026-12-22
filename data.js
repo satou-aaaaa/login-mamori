@@ -222,9 +222,27 @@
     return [...e, ...n, ...h].map((id, i) => `${id}|${date}:d${i}`);
   }
   // 上級の3問（むずかしいだけ・今日の5問のむずかしいとは別の種類）
-  function hardTags(date) {
+  function hardOld(date) {
     const dh = dailyTags(date)[4].split("|")[0], R = rng(seedOf("hard:" + date)), h = pickN(R, kindsOf(2).filter((x) => x !== dh), 3);
     return h.map((id, i) => `${id}|${date}:h${i}`);
+  }
+  // 2026-12-24 からの上級は、前の日の上級に出た種類を出さず、前の2日に出ていない種類を先に選ぶ（それより前の日は変えない）。
+  // むずかしいの種類は8つで、前のやり方では上級の37%が前の日の上級と同じ種類だった（2026-12-22 磨く回）。
+  const NEW_HARD = "2026-12-24", hmemo = {};
+  const dayAdd = (date, n) => new Date(Date.parse(date + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+  function hardTags(date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date)) || isNaN(Date.parse(date)) || date < NEW_HARD) return hardOld(date);
+    if (hmemo[date]) return hmemo[date].slice();
+    let d = NEW_HARD; while (hmemo[d] && d < date) d = dayAdd(d, 1); // 覚えている日の次から、1日ずつ作る（前の日を呼び返さない）
+    for (; d <= date; d = dayAdd(d, 1)) {
+      const kOf = (x) => (x < NEW_HARD ? hardOld(x) : hmemo[x]).map((t) => t.split("|")[0]);
+      const y1 = new Set(kOf(dayAdd(d, -1))), y2 = new Set(kOf(dayAdd(d, -2)));
+      const dh = dailyTags(d)[4].split("|")[0], R = rng(seedOf("hard:" + d));
+      const pool = shuffle(R, kindsOf(2).filter((x) => x !== dh && !y1.has(x))); // 8種類−今日の1−前の日の3 で、いつも4つ以上残る
+      const h = [...pool.filter((x) => !y2.has(x)), ...pool.filter((x) => y2.has(x))].slice(0, 3);
+      hmemo[d] = h.map((id, i) => `${id}|${d}:h${i}`);
+    }
+    return hmemo[date].slice();
   }
 
   const LGM = { KINDS, BY, GROUPS, LV, SRC, kindsOf, seedOf, rng, make, keyOf, dailyTags, hardTags, pickN };
