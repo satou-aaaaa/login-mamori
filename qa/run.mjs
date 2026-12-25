@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { checkTransfer } from "./transfer-check.mjs";
 import { checkSwStall } from "./sw-check.mjs";
 import { checkDepth } from "./depth-check.mjs";
@@ -90,6 +91,30 @@ const TB = {
   // 過去の日の問題が変わらない（data.js を直したときの見張り。値は 2026-11-17 に作ったもの）
   const P0 = G.make(G.dailyTags("2026-11-17")[0]);
   check("第1回（2026-11-17）の1問目が作ったときのまま（並べ替え・削除で過去の日の問題を変えない）", `${P0.kind}:${P0.v}` === PIN, `${P0.kind}:${P0.v}`);
+}
+
+{
+  // 答えを見抜ける偏り（選び肢の長さ・位置）を2026-12-27 からならした（2026-12-25 磨く回：答えだけいちばん長い 56%）。それより前の日・記録は変えない
+  const L = (x) => [...x].length, longest = (P) => L(P.ans) > L(P.opts.find((o) => o !== P.ans));
+  const oldTags = []; for (let i = 0; i < 40; i++) { const d = new Date(Date.parse("2026-11-17") + i * 864e5).toISOString().slice(0, 10); oldTags.push(...G.dailyTags(d), ...G.hardTags(d)); }
+  oldTags.push("nagasa|abcdefgh123456:0:0");
+  const fp = createHash("sha256").update(oldTags.map((t) => JSON.stringify(G.make(t))).join("\n")).digest("hex").slice(0, 16);
+  check("2026-12-26 までの日の問題と、前に作った練習の問題は元のまま（ならした作り方は12/27から）", fp === "fc753d8dbfd74dc8", fp);
+  let n = 0, lg = 0, first = 0, dayBad = 0; const kl = {}, kn = {};
+  for (let i = 0; i < 365 * 3; i++) {
+    const d = new Date(Date.parse(G.FRESH) + i * 864e5).toISOString().slice(0, 10);
+    for (const grp of [G.dailyTags(d), G.hardTags(d)]) {
+      let f = 0;
+      for (const t of grp) { const P = G.make(t), k = P.kind; n++; kn[k] = (kn[k] || 0) + 1; if (longest(P)) { lg++; kl[k] = (kl[k] || 0) + 1; } if (P.opts[0] === P.ans) { first++; f++; } }
+      if (f === 0 || f === grp.length) dayBad++;
+    }
+  }
+  const worst = Math.max(...G.KINDS.map((k) => (kl[k.id] || 0) / (kn[k.id] || 1)));
+  check("12/27 から：答えだけがいちばん長い問題が 45% 以下（どの種類も 55% 以下）・答えが1番目の割合が 45〜55%", lg / n <= 0.45 && worst <= 0.55 && first / n >= 0.45 && first / n <= 0.55, `最長 ${(lg / n * 100).toFixed(1)}%・種類で最大 ${(worst * 100).toFixed(1)}%・1番目 ${(first / n * 100).toFixed(1)}%`);
+  check("12/27 から：1日の5問・上級3問の中で、答えが全部1番目・全部2番目の組が無い", dayBad === 0, `${dayBad}組`);
+  const pn = []; let pl = 0, pf = 0; const base = Date.parse("2026-12-28T00:00:00+09:00");
+  for (let s = 0; s < 400; s++) for (const k of G.KINDS) { const P = G.make(`${k.id}|${(base + s * 1000).toString(36)}abcdef:0:0`); pn.push(P); if (longest(P)) pl++; if (P.opts[0] === P.ans) pf++; }
+  check("12/27 以降に作る練習・とことんの問題も、答えだけ最長 45% 以下・1番目 45〜55%", pl / pn.length <= 0.45 && pf / pn.length >= 0.45 && pf / pn.length <= 0.55, `最長 ${(pl / pn.length * 100).toFixed(1)}%・1番目 ${(pf / pn.length * 100).toFixed(1)}%`);
 }
 
 // ---- 2. ファイルの中身 ----
